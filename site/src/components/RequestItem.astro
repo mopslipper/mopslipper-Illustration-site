@@ -6,11 +6,19 @@ import { STATUS_LABELS } from '../lib/request';
 
 interface Props {
   request: RequestEntry;
+  /** できあがった作品を、切り抜かずに大きく見せる（リクエスト対応予定ページ用） */
+  showcase?: boolean;
 }
 
-const { request } = Astro.props;
+/** 大きく見せるときの画像の横幅（表示は最大でこの半分ほど。高精細な画面でもぼやけない大きさ） */
+const SHOWCASE_WIDTH = 900;
+
+const { request, showcase = false } = Astro.props;
 const work = request.work_slug ? getWork(request.work_slug) : undefined;
 const thumb = work ? resolveWorkThumb(work) : undefined;
+const showcaseWidth = thumb ? Math.min(thumb.width, SHOWCASE_WIDTH) : 0;
+// 読み込み前から場所を確保するため、縦横比と、表示できる最大の幅を CSS に渡す
+const showcaseStyle = thumb ? `--ratio: ${(thumb.width / thumb.height).toFixed(4)}; --natural: ${showcaseWidth}px` : undefined;
 const text = request.public ? request.text?.trim() : undefined;
 const nickname = request.public ? request.nickname?.trim() : undefined;
 ---
@@ -35,9 +43,17 @@ const nickname = request.public ? request.nickname?.trim() : undefined;
   }
   {
     work && (
-      <a class="work" href={url(`/works/${work.slug}.html`)}>
-        {thumb && <Image src={thumb} alt="" width={THUMB_SIZE} height={THUMB_SIZE} format="webp" loading="lazy" />}
-        <span>
+      <a class:list={['work', { showcase }]} href={url(`/works/${work.slug}.html`)}>
+        {thumb &&
+          (showcase ? (
+            <span class="work-image" style={showcaseStyle}>
+              <Image src={thumb} alt="" width={showcaseWidth} format="webp" loading="lazy" />
+              {work.sensitive && <span class="r15-mark">R-15</span>}
+            </span>
+          ) : (
+            <Image src={thumb} alt="" width={THUMB_SIZE} height={THUMB_SIZE} format="webp" loading="lazy" />
+          ))}
+        <span class="caption">
           <span class="muted small">できあがった作品</span>
           <strong>{work.title} →</strong>
         </span>
@@ -125,12 +141,45 @@ const nickname = request.public ? request.nickname?.trim() : undefined;
     flex-shrink: 0;
   }
 
-  .work span span,
-  .work strong {
+  .caption span,
+  .caption strong {
     display: block;
   }
 
   .work strong {
     color: var(--primary-deep);
+  }
+
+  /* 大きく見せる: 画像を上、作品名を下に置く。画像は切り抜かず、画面の高さに収める */
+  .work.showcase {
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.8rem;
+    text-align: center;
+  }
+
+  .work-image {
+    --max-height: min(560px, 80vh);
+    position: relative;
+    display: block;
+    width: min(100%, var(--natural), calc(var(--max-height) * var(--ratio)));
+    aspect-ratio: var(--ratio);
+  }
+
+  .work.showcase :global(img) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: var(--radius-sm);
+  }
+
+  .work-image .r15-mark {
+    position: absolute;
+    left: 0.5rem;
+    top: 0.5rem;
+    background: rgba(15, 13, 20, 0.72);
+    backdrop-filter: blur(4px);
   }
 </style>
